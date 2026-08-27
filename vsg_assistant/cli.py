@@ -9,6 +9,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import sys
 
 from vsg_assistant.crawler import crawl
 from vsg_assistant.indexer import build_index
@@ -37,7 +38,10 @@ def main() -> None:
     elif args.command == "index":
         build_index()
     elif args.command == "ask":
-        print(ask(args.question))
+        try:
+            print(ask(args.question))
+        except RuntimeError as exc:
+            sys.exit(f"Error: {exc}")
     elif args.command == "chat":
         print("VSG assistant ready. Type a question (or 'exit').")
         while True:
@@ -47,7 +51,10 @@ def main() -> None:
                 break
             if not query or query.lower() in {"exit", "quit"}:
                 break
-            print(ask(query))
+            try:
+                print(ask(query))
+            except RuntimeError as exc:
+                print(f"Error: {exc}")
 
 
 if __name__ == "__main__":
