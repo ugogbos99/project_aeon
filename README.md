@@ -17,6 +17,8 @@ pip install -r requirements.txt
 
 ### Usage
 
+See [HOW_TO_USE.md](HOW_TO_USE.md) for a detailed walkthrough.
+
 ```bash
 # 1. Download all pages of the VSG site (only needs to be re-run to refresh content)
 python -m vsg_assistant.cli crawl
