@@ -57,6 +57,21 @@ Re-run this any time you re-crawl with new/updated content.
 python -m vsg_assistant.cli ask "How do I design a campus wireless deployment?"
 ```
 
+Example output:
+
+```
+$ python -m vsg_assistant.cli ask "What design considerations does the campus design guide cover?"
+Top matches for: "What design considerations does the campus design guide cover?"
+
+- Campus Design (https://arubanetworking.hpe.com/techdocs/VSG/docs/010-campus-design/esp-campus-design-000/)
+  This guide is intended to help IT professionals understand the following design
+  considerations for a campus environment: Hardware selection, Software selection,
+  Topology, High availability, Scalability, Application performance, Security...
+```
+
+Each result shows the source page title, a link back to the original VSG page,
+and a relevant excerpt — so you can click through for the full detail.
+
 **Interactive chat session** (keeps asking until you type `exit` or `quit`):
 
 ```bash
