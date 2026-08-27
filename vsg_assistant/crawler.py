@@ -18,6 +18,8 @@ from urllib.parse import urljoin, urlparse, urldefrag
 
 import requests
 from bs4 import BeautifulSoup
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 BASE_URL = "https://arubanetworking.hpe.com/techdocs/VSG/"
 SITEMAP_URL = "https://arubanetworking.hpe.com/techdocs/VSG/sitemap.xml"
@@ -132,6 +134,14 @@ def crawl(max_pages: int = 2000, delay: float = 0.3, refresh: bool = False) -> i
     """
     PAGES_DIR.mkdir(parents=True, exist_ok=True)
     session = requests.Session()
+    retry = Retry(
+        total=3,
+        backoff_factor=1,
+        status_forcelist=(403, 429, 500, 502, 503, 504),
+        allowed_methods=frozenset({"GET"}),
+        respect_retry_after_header=True,
+    )
+    session.mount("https://", HTTPAdapter(max_retries=retry))
 
     try:
         urls = discover_urls_from_sitemap(session)
@@ -140,6 +150,13 @@ def crawl(max_pages: int = 2000, delay: float = 0.3, refresh: bool = False) -> i
         print(f"Sitemap unavailable ({exc}); falling back to link crawl")
         urls = discover_urls_by_crawling(session, max_pages=max_pages)
         print(f"Discovered {len(urls)} URLs by crawling links")
+
+    if not urls:
+        raise RuntimeError(
+            "No VSG pages could be discovered. The upstream site may be blocking "
+            "this network with HTTP 403; retry later or run the crawl from an "
+            "allowed network."
+        )
 
     urls = urls[:max_pages]
     saved = 0

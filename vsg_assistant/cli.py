@@ -34,7 +34,10 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.command == "crawl":
-        crawl(max_pages=args.max_pages, refresh=args.refresh)
+        try:
+            crawl(max_pages=args.max_pages, refresh=args.refresh)
+        except RuntimeError as exc:
+            sys.exit(f"Error: {exc}")
     elif args.command == "index":
         build_index()
     elif args.command == "ask":
