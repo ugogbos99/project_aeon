@@ -116,12 +116,29 @@ tool automatically falls back to the extractive answer mode above.
 
 ## 7. Typical first-time workflow
 
+Run everything in one line — pick the variant that matches the output you want:
+
+**Option A — Interactive chat (default, recommended for exploring the docs):**
+
 ```bash
-source .venv/bin/activate
-python -m vsg_assistant.cli crawl
-python -m vsg_assistant.cli index
-python -m vsg_assistant.cli chat
+source .venv/bin/activate && python -m vsg_assistant.cli crawl && python -m vsg_assistant.cli index && python -m vsg_assistant.cli chat
 ```
+
+**Option B — One-off question, extractive excerpts (no API key, fully local):**
+
+```bash
+source .venv/bin/activate && python -m vsg_assistant.cli crawl && python -m vsg_assistant.cli index && python -m vsg_assistant.cli ask "How do I design a campus wireless deployment?"
+```
+
+**Option C — One-off question, LLM-synthesized answer with citations (requires `OPENAI_API_KEY`):**
+
+```bash
+source .venv/bin/activate && export OPENAI_API_KEY="sk-..." && python -m vsg_assistant.cli crawl && python -m vsg_assistant.cli index && python -m vsg_assistant.cli ask "How do I design a campus wireless deployment?"
+```
+
+`crawl` and `index` only need to be re-run when you want to refresh the
+content, so on subsequent runs you can drop them and just run the `ask`/`chat`
+step on its own.
 
 ## 8. Troubleshooting
 
