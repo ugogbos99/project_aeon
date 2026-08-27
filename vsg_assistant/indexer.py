@@ -57,10 +57,13 @@ def build_index() -> None:
     num_pages = len(list(PAGES_DIR.glob("*.json")))
     print(f"Loaded {len(chunks)} text chunks from {num_pages} pages")
 
+    # max_df<1.0 is only meaningful once there are enough documents for it to
+    # exclude at least one; with a tiny corpus it can conflict with min_df.
+    max_df = 0.9 if len(chunks) >= 5 else 1.0
     vectorizer = TfidfVectorizer(
         stop_words="english",
         ngram_range=(1, 2),
-        max_df=0.9,
+        max_df=max_df,
         min_df=1,
     )
     matrix = vectorizer.fit_transform([c.text for c in chunks])
