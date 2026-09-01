@@ -17,6 +17,8 @@ from urllib.parse import urljoin, urldefrag
 
 import requests
 from bs4 import BeautifulSoup
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 BASE_URL = "https://arubanetworking.hpe.com/techdocs/VSG/"
 SITEMAP_URL = "https://arubanetworking.hpe.com/techdocs/VSG/sitemap.xml"
@@ -119,11 +121,25 @@ def extract_page(session: requests.Session, url: str) -> Optional[Page]:
 def discover_urls(session: requests.Session, max_pages: int = 2000) -> list[str]:
     """Discovers page URLs (not their content) via the sitemap, falling back
     to a link crawl if the sitemap is unavailable."""
+    retry = Retry(
+        total=3,
+        backoff_factor=1,
+        status_forcelist=(403, 429, 500, 502, 503, 504),
+        allowed_methods=frozenset({"GET"}),
+        respect_retry_after_header=True,
+    )
+    session.mount("https://", HTTPAdapter(max_retries=retry))
     try:
         urls = discover_urls_from_sitemap(session)
     except (requests.RequestException, ET.ParseError) as exc:
         print(f"Sitemap unavailable ({exc}); falling back to link crawl")
         urls = discover_urls_by_crawling(session, max_pages=max_pages)
+    if not urls:
+        raise RuntimeError(
+            "No VSG pages could be discovered. The upstream site may be blocking "
+            "this network with HTTP 403; retry later or run the assistant from an "
+            "allowed network."
+        )
     return urls[:max_pages]
 
 
