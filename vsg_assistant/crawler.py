@@ -1,20 +1,19 @@
-"""Crawls the HPE Aruba Networking Validated Solution Guide (VSG) docs site.
+"""Reads the HPE Aruba Networking Validated Solution Guide (VSG) docs site live.
 
-Discovers every page via the site's sitemap.xml (falling back to following
-in-page links if the sitemap is unavailable), downloads each page, strips
-navigation/boilerplate, and saves the extracted text as JSON documents that
-the indexer and QA modules consume.
+Discovers page URLs via the site's sitemap.xml (falling back to following
+in-page links if the sitemap is unavailable) and fetches individual pages
+on demand. Nothing is downloaded in bulk or persisted to disk: only the
+handful of pages relevant to a given question are fetched, in memory, at
+query time.
 """
 from __future__ import annotations
 
-import json
 import re
 import time
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass, asdict
-from pathlib import Path
+from dataclasses import dataclass
 from typing import Optional
-from urllib.parse import urljoin, urlparse, urldefrag
+from urllib.parse import urljoin, urldefrag
 
 import requests
 from bs4 import BeautifulSoup
@@ -33,9 +32,6 @@ DEFAULT_HEADERS = {
     ),
     "Accept-Language": "en-US,en;q=0.9",
 }
-
-DATA_DIR = Path(__file__).resolve().parent.parent / "data"
-PAGES_DIR = DATA_DIR / "pages"
 
 
 @dataclass
@@ -120,45 +116,27 @@ def extract_page(session: requests.Session, url: str) -> Optional[Page]:
     return Page(url=url, title=title, text=text)
 
 
-def _url_to_filename(url: str) -> str:
-    path = urlparse(url).path.strip("/").replace("/", "_")
-    return path or "index"
-
-
-def crawl(max_pages: int = 2000, delay: float = 0.3, refresh: bool = False) -> int:
-    """Crawl the VSG site and save each page as JSON under data/pages/.
-
-    Returns the number of pages saved (including already-cached ones).
-    """
-    PAGES_DIR.mkdir(parents=True, exist_ok=True)
-    session = requests.Session()
-
+def discover_urls(session: requests.Session, max_pages: int = 2000) -> list[str]:
+    """Discovers page URLs (not their content) via the sitemap, falling back
+    to a link crawl if the sitemap is unavailable."""
     try:
         urls = discover_urls_from_sitemap(session)
-        print(f"Discovered {len(urls)} URLs from sitemap.xml")
     except (requests.RequestException, ET.ParseError) as exc:
         print(f"Sitemap unavailable ({exc}); falling back to link crawl")
         urls = discover_urls_by_crawling(session, max_pages=max_pages)
-        print(f"Discovered {len(urls)} URLs by crawling links")
+    return urls[:max_pages]
 
-    urls = urls[:max_pages]
-    saved = 0
-    for i, url in enumerate(urls, 1):
-        out_path = PAGES_DIR / (_url_to_filename(url) + ".json")
-        if out_path.exists() and not refresh:
-            saved += 1
-            continue
-        print(f"[{i}/{len(urls)}] fetching {url}")
+
+def fetch_pages(session: requests.Session, urls: list[str], delay: float = 0.2) -> list[Page]:
+    """Fetches a small set of pages live and returns them in memory.
+
+    Nothing is written to disk; callers are expected to pass only the
+    handful of URLs relevant to the current question.
+    """
+    pages: list[Page] = []
+    for url in urls:
         page = extract_page(session, url)
-        if page is None or not page.text.strip():
-            continue
-        out_path.write_text(json.dumps(asdict(page), ensure_ascii=False, indent=2), encoding="utf-8")
-        saved += 1
+        if page is not None and page.text.strip():
+            pages.append(page)
         time.sleep(delay)
-
-    print(f"Saved {saved} pages to {PAGES_DIR}")
-    return saved
-
-
-if __name__ == "__main__":
-    crawl()
+    return pages

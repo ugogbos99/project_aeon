@@ -2,10 +2,13 @@
 
 ## VSG Assistant
 
-A tool that crawls the [HPE Aruba Networking Validated Solution Guide (VSG)](https://arubanetworking.hpe.com/techdocs/VSG/)
-documentation site (using its `sitemap.xml` to discover every page and section,
-falling back to following in-page links if needed), indexes the content
-locally, and answers natural-language questions about it with source links.
+A tool that answers natural-language questions about the [HPE Aruba Networking
+Validated Solution Guide (VSG)](https://arubanetworking.hpe.com/techdocs/VSG/)
+documentation site by reading it live: it discovers page URLs from the site's
+`sitemap.xml` (falling back to following in-page links if needed), fetches
+only the handful of pages relevant to each question over HTTP, and ranks
+them with an in-memory index. The site is never downloaded or indexed in
+bulk, and nothing is persisted to disk.
 
 ### Setup
 
@@ -20,31 +23,26 @@ pip install -r requirements.txt
 See [HOW_TO_USE.md](HOW_TO_USE.md) for a detailed walkthrough.
 
 ```bash
-# 1. Download all pages of the VSG site (only needs to be re-run to refresh content)
-python -m vsg_assistant.cli crawl
-
-# 2. Build the local search index from the downloaded pages
-python -m vsg_assistant.cli index
-
-# 3. Ask a question
+# Ask a one-off question (fetches only the relevant pages, live)
 python -m vsg_assistant.cli ask "How do I design a campus wireless deployment?"
 
 # or start an interactive session
 python -m vsg_assistant.cli chat
 ```
 
-Answering works fully offline/locally via TF-IDF retrieval over the crawled
-content. If an `OPENAI_API_KEY` environment variable is set, retrieved
-passages are additionally sent to an LLM to produce a synthesized,
-cited natural-language answer (set `VSG_LLM_MODEL` to override the default
-model).
+Retrieval works over the live site via keyword-based page selection plus
+TF-IDF ranking of the fetched content — no local copy of the site is kept.
+If an `OPENAI_API_KEY` environment variable is set, retrieved passages are
+additionally sent to an LLM to produce a synthesized, cited natural-language
+answer (set `VSG_LLM_MODEL` to override the default model).
 
 ### Project layout
 
-- `vsg_assistant/crawler.py` – discovers and downloads every page under
-  `techdocs/VSG` (design, deploy, migrate, companion guides, resources, etc.)
-- `vsg_assistant/indexer.py` – chunks page text and builds a TF-IDF search index
-- `vsg_assistant/qa.py` – retrieves relevant chunks and answers questions
+- `vsg_assistant/crawler.py` – discovers page URLs under `techdocs/VSG` via
+  `sitemap.xml` and fetches individual pages live, on demand
+- `vsg_assistant/indexer.py` – chunks fetched page text and builds an
+  in-memory TF-IDF index
+- `vsg_assistant/qa.py` – picks candidate pages for a question, fetches them,
+  ranks the results, and answers questions
 - `vsg_assistant/cli.py` – command-line entry point
-- `data/` – downloaded pages and the generated index (git-ignored)
 

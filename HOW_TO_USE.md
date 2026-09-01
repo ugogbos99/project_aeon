@@ -1,13 +1,17 @@
 # How To Use the VSG Assistant
 
-This tool downloads the entire [HPE Aruba Networking Validated Solution Guide (VSG)](https://arubanetworking.hpe.com/techdocs/VSG/)
-site, indexes it locally, and lets you ask questions about its contents from
-the command line.
+This tool answers questions about the [HPE Aruba Networking Validated Solution
+Guide (VSG)](https://arubanetworking.hpe.com/techdocs/VSG/) by reading the
+site live: it discovers page URLs from `sitemap.xml`, picks the pages most
+relevant to your question, fetches just those over HTTP, and ranks the
+result in memory. Nothing is downloaded in bulk or cached to disk — every
+question triggers a fresh, targeted read of the live site.
 
 ## 1. Prerequisites
 
 - Python 3.9+
-- Internet access to `arubanetworking.hpe.com` (needed only for the `crawl` step)
+- Internet access to `arubanetworking.hpe.com` (needed for every question,
+  since content is fetched live rather than downloaded up front)
 
 ## 2. Install
 
@@ -18,38 +22,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-## 3. Download the documentation
-
-This step visits every page of the VSG site (Design, Deploy, Migrate, Companion
-Guides, Resources, etc.) and saves the text content locally under `data/pages/`.
-
-```bash
-python -m vsg_assistant.cli crawl
-```
-
-Options:
-
-| Flag | Purpose |
-|---|---|
-| `--max-pages N` | Limit how many pages to download (default: 2000) |
-| `--refresh` | Re-download pages even if they're already cached locally |
-
-This step only needs to be repeated when you want to refresh the content
-(e.g. the guide has been updated). Already-downloaded pages are skipped on
-subsequent runs unless `--refresh` is passed.
-
-## 4. Build the search index
-
-Turns the downloaded pages into a local TF-IDF search index used to find
-relevant content for a question.
-
-```bash
-python -m vsg_assistant.cli index
-```
-
-Re-run this any time you re-crawl with new/updated content.
-
-## 5. Ask questions
+## 3. Ask questions
 
 **One-off question:**
 
@@ -61,6 +34,7 @@ Example output:
 
 ```
 $ python -m vsg_assistant.cli ask "What design considerations does the campus design guide cover?"
+Discovered 480 VSG page URLs
 Top matches for: "What design considerations does the campus design guide cover?"
 
 - Campus Design (https://arubanetworking.hpe.com/techdocs/VSG/docs/010-campus-design/esp-campus-design-000/)
@@ -70,7 +44,9 @@ Top matches for: "What design considerations does the campus design guide cover?
 ```
 
 Each result shows the source page title, a link back to the original VSG page,
-and a relevant excerpt — so you can click through for the full detail.
+and a relevant excerpt — so you can click through for the full detail. Behind
+the scenes, only the small set of pages matching your question's keywords are
+fetched — not the whole site.
 
 **Interactive chat session** (keeps asking until you type `exit` or `quit`):
 
@@ -82,6 +58,7 @@ Example session:
 
 ```
 $ python -m vsg_assistant.cli chat
+Discovered 480 VSG page URLs
 VSG assistant ready. Type a question (or 'exit').
 
 > What are the volumes in the VSG program?
@@ -92,16 +69,18 @@ Top matches for: "What are the volumes in the VSG program?"
 > exit
 ```
 
-Each answer lists the source page title and URL so you can click through to
-the original documentation for full detail.
+In a chat session, the list of page URLs is discovered once at startup and
+reused for every question; each question still fetches its own relevant
+pages fresh from the live site.
 
-## 6. (Optional) Enable LLM-generated answers
+## 4. (Optional) Enable LLM-generated answers
 
 By default, answers are extractive: the tool returns the most relevant
 excerpts and their source links, with no external API calls required.
 
 To get a synthesized, natural-language answer (still grounded only in the
-retrieved VSG excerpts, with citations), set an OpenAI API key before asking:
+live-fetched VSG excerpts, with citations), set an OpenAI API key before
+asking:
 
 ```bash
 export OPENAI_API_KEY="sk-..."
@@ -114,38 +93,15 @@ python -m vsg_assistant.cli ask "How do I migrate from a legacy campus architect
 If `OPENAI_API_KEY` is not set, or the `openai` package isn't installed, the
 tool automatically falls back to the extractive answer mode above.
 
-## 7. Typical first-time workflow
+## 5. Troubleshooting
 
-Run everything in one line — pick the variant that matches the output you want:
-
-**Option A — Interactive chat (default, recommended for exploring the docs):**
-
-```bash
-source .venv/bin/activate && python -m vsg_assistant.cli crawl && python -m vsg_assistant.cli index && python -m vsg_assistant.cli chat
-```
-
-**Option B — One-off question, extractive excerpts (no API key, fully local):**
-
-```bash
-source .venv/bin/activate && python -m vsg_assistant.cli crawl && python -m vsg_assistant.cli index && python -m vsg_assistant.cli ask "How do I design a campus wireless deployment?"
-```
-
-**Option C — One-off question, LLM-synthesized answer with citations (requires `OPENAI_API_KEY`):**
-
-```bash
-source .venv/bin/activate && export OPENAI_API_KEY="sk-..." && python -m vsg_assistant.cli crawl && python -m vsg_assistant.cli index && python -m vsg_assistant.cli ask "How do I design a campus wireless deployment?"
-```
-
-`crawl` and `index` only need to be re-run when you want to refresh the
-content, so on subsequent runs you can drop them and just run the `ask`/`chat`
-step on its own.
-
-## 8. Troubleshooting
-
-- **`RuntimeError: No crawled pages found`** when running `index` — run
-  `crawl` first.
-- **Crawl fetches 0 pages / 403 errors** — the site may be temporarily
-  blocking automated requests from your network; wait and retry, or run the
-  crawl from a different network/machine.
-- **Stale answers after the guide is updated** — re-run `crawl --refresh`
-  followed by `index`.
+- **"I couldn't find anything relevant..."** — try rephrasing the question
+  with terms closer to the VSG's section names (e.g. "campus design",
+  "SD-Branch deploy") so the keyword-based page selection can find good
+  candidate pages.
+- **0 pages fetched / 403 errors** — the site may be temporarily blocking
+  automated requests from your network; wait and retry, or run the tool from
+  a different network/machine.
+- **Slow first answer** — the very first question in a session discovers the
+  full sitemap (URLs only, not content); subsequent questions in the same
+  `chat` session reuse that list.

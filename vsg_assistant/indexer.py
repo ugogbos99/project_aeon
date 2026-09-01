@@ -1,16 +1,15 @@
-"""Builds a searchable TF-IDF index over the crawled VSG pages."""
+"""Chunks page text and builds an in-memory TF-IDF index.
+
+The index is built on the fly from whatever pages were just fetched live
+for a question (see qa.py) — nothing is persisted to disk.
+"""
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
-from pathlib import Path
 
-import joblib
 from sklearn.feature_extraction.text import TfidfVectorizer
 
-DATA_DIR = Path(__file__).resolve().parent.parent / "data"
-PAGES_DIR = DATA_DIR / "pages"
-INDEX_DIR = DATA_DIR / "index"
+from vsg_assistant.crawler import Page
 
 CHUNK_SIZE = 900
 CHUNK_OVERLAP = 150
@@ -36,29 +35,17 @@ def _split_into_chunks(text: str, size: int = CHUNK_SIZE, overlap: int = CHUNK_O
     return chunks
 
 
-def load_chunks() -> list[Chunk]:
+def chunks_from_pages(pages: list[Page]) -> list[Chunk]:
     chunks: list[Chunk] = []
-    for path in sorted(PAGES_DIR.glob("*.json")):
-        data = json.loads(path.read_text(encoding="utf-8"))
-        for piece in _split_into_chunks(data["text"]):
+    for page in pages:
+        for piece in _split_into_chunks(page.text):
             if piece.strip():
-                chunks.append(Chunk(url=data["url"], title=data["title"], text=piece))
+                chunks.append(Chunk(url=page.url, title=page.title, text=piece))
     return chunks
 
 
-def build_index() -> None:
-    if not PAGES_DIR.exists() or not any(PAGES_DIR.glob("*.json")):
-        raise RuntimeError(
-            f"No crawled pages found in {PAGES_DIR}. Run the crawler first: "
-            "python -m vsg_assistant.cli crawl"
-        )
-
-    chunks = load_chunks()
-    num_pages = len(list(PAGES_DIR.glob("*.json")))
-    print(f"Loaded {len(chunks)} text chunks from {num_pages} pages")
-
-    # max_df<1.0 is only meaningful once there are enough documents for it to
-    # exclude at least one; with a tiny corpus it can conflict with min_df.
+def build_tfidf_index(chunks: list[Chunk]):
+    """Vectorizes chunks in memory. Returns (vectorizer, matrix)."""
     max_df = 0.9 if len(chunks) >= 5 else 1.0
     vectorizer = TfidfVectorizer(
         stop_words="english",
@@ -67,13 +54,4 @@ def build_index() -> None:
         min_df=1,
     )
     matrix = vectorizer.fit_transform([c.text for c in chunks])
-
-    INDEX_DIR.mkdir(parents=True, exist_ok=True)
-    joblib.dump(vectorizer, INDEX_DIR / "vectorizer.joblib")
-    joblib.dump(matrix, INDEX_DIR / "matrix.joblib")
-    joblib.dump(chunks, INDEX_DIR / "chunks.joblib")
-    print(f"Saved index ({matrix.shape[0]} chunks, {matrix.shape[1]} terms) to {INDEX_DIR}")
-
-
-if __name__ == "__main__":
-    build_index()
+    return vectorizer, matrix
