@@ -118,7 +118,7 @@ def answer_with_llm(query: str, index: OnlineVSGIndex) -> str:
         return answer_extractive(query, index)
 
     try:
-        from openai import OpenAI
+        from openai import OpenAI  # type: ignore[import-not-found]
     except ImportError:
         return answer_extractive(query, index)
 
